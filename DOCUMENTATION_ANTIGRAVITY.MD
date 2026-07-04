@@ -117,3 +117,89 @@ Para classificar e rastrear amendoins agrupados em uma bandeja vibratória em te
   * **Extensibilidade:** Média.
   * **Risco:** Médio (ainda falha se a segmentação inicial clássica não conseguir isolar os amendoins encostados).
   * **Manutenção:** Média.
+
+---
+
+### 6. Registro de Decisões (Decision Log)
+
+* **Decisão 1 (04/07/2026):** Seleção da **Abordagem 1 (YOLOv8/v9 + ByteTrack)** para o MVP.
+  * *Alternativas Consideradas:* Abordagem 2 (OpenCV Puro + SVM) e Abordagem 3 (Híbrida: Segmentação OpenCV + CNN).
+  * *Justificativa:* Como os amendoins estarão agrupados/sobrepostos e se movendo em tempo real, a visão computacional clássica (Watershed) falharia em segmentar cada grão isoladamente. O YOLOv8-Seg lida muito bem com contornos encostados e variações de textura/luz do celular. O ByteTrack integrado resolve o tracking eficientemente.
+
+---
+
+## 🗓️ 04 de Julho de 2026 - Criação do PRD da Abordagem 1
+
+### 1. Prompt do Usuário
+> Agora você deve realizar o PRD de implementação da abordagem 1
+> Defina o escopo do projeto, como será feito e etc
+
+### 2. Status e Ações
+* **Ação:** Criação do arquivo de requisitos de produto e especificação técnica: [PRD.md](file:///c:/Users/ddemi/Desktop/Inovaskill_2026/Amenco/SPECS/PRD.md).
+* **Conteúdo do PRD:**
+  * Escopo do MVP (captura por celular, segmentação via YOLOv8-Seg, tracking via ByteTrack, acumulação temporal de faces, processamento em GPU local em tempo real, dashboard web).
+  * Critérios de Não-Objetivo (processamento offline no celular, atuadores físicos de separação).
+  * Especificação técnica da arquitetura de software (FastAPI + YOLOv8 + ByteTrack).
+  * Mapeamento de Casos de Borda (perda de ID por oclusão, motion blur de vibração, fusão de grãos).
+  * Plano de implementação em 4 fases.
+
+---
+
+## 🗓️ 04 de Julho de 2026 - Implementação do Classificador Baseado em Imagens Locais
+
+### 1. Prompt do Usuário
+> De Inicio, crie um sistema que pegue as imagens da pasta IMAGES e faça essa classificação com base nela, não use sistemas de celular nem nada, apenas classifique com base na imagem
+
+### 2. Status e Ações
+* **Ação:** Criação do script de processamento e classificação na raiz do projeto: [classify_peanuts.py](file:///c:/Users/ddemi/Desktop/Inovaskill_2026/Amenco/classify_peanuts.py).
+* **Estrutura do Código:**
+  * Leitura e redimensionamento proporcional (escala 0.3) de todas as imagens presentes em `IMAGES/`.
+  * **Segmentação Clássica:** Criação de máscaras no espaço de cores HSV combinando o canal de Saturação (para o contraste com a bandeja) e a diferença cromática `Red - Green` (para realçar pigmentos quentes do amendoim).
+  * **Remoção de Fundo:** Descarte automático de contornos com área superior a 30.000 pixels (que correspondem à bandeja).
+  * **Classificação por Métricas:**
+    * *Quebrado:* Área < 750 pixels (pequenos fragmentos).
+    * *Partido:* Área < 2500 pixels AND (Brilho V > 138 e Saturação S < 125) OU (Matiz H > 32). Isto representa o cotilédone amarelo-claro exposto, que possui refletância maior e saturação menor do que a casca.
+    * *Inteiro:* Demais contornos com pele marrom-escura intacta.
+  * **Exportação:** Salva as imagens marcadas com contornos e caixas coloridas (Verde = Inteiro, Azul = Partido, Vermelho = Quebrado) na pasta [OUTPUT_IMAGES/](file:///c:/Users/ddemi/Desktop/Inovaskill_2026/Amenco/OUTPUT_IMAGES).
+* **Métricas de Validação Obtidas:**
+  * `IMG_9629.jpeg`: 3 Inteiros, 0 Partidos, 0 Quebrados (Fundo corretamente descartado; identificados exatamente os 3 grãos).
+  * `IMG_9630.jpeg`: 0 Inteiros, 0 Partidos, 0 Quebrados (Fundo corretamente descartado, sem falsos positivos em bandeja vazia).
+  * `IMG_9631.jpeg`: 0 Inteiros, 1 Partido, 0 Quebrados (Contorno com polpa amarela exposta classificado com exatidão).
+  * `IMG_9633.jpeg`: 15 Inteiros, 2 Partidos, 0 Quebrados (Contagem estável em cena populada).
+  * `IMG_9634.jpeg`: 1 Inteiro, 0 Partidos, 3 Quebrados (Os 3 pequenos fragmentos detectados como quebrados).
+
+---
+
+## 🗓️ 04 de Julho de 2026 - Otimização de Pipeline com Múltiplos Filtros (CLAHE, Saturação e Bilateral)
+
+### 1. Prompt do Usuário
+> Aplique uma série de filtros (muitos na mesma imagem) para tentar realizar uma análise melhor. Aplique filtros de aumentar a saaturação e contraste para destacar mais o amendoim com o fundo
+
+### 2. Status e Ações
+* **Ação:** Refatoração do script [classify_peanuts.py](file:///c:/Users/ddemi/Desktop/Inovaskill_2026/Amenco/classify_peanuts.py) para incluir um módulo de pré-processamento avançado.
+* **Módulo de Pré-processamento Otimizado (`preprocess_image`):**
+  1. **Color Boosting (Saturação +60%):** Converte a imagem para HSV e multiplica o canal de Saturação (S) por 1.6, forçando o afastamento cromático dos grãos de amendoim (tons quentes) em relação ao fundo cinza metálico neutro.
+  2. **Contraste Adaptativo (CLAHE):** Aplica o equalizador de histograma adaptativo limitado por contraste no canal de Brilho (V) com limite de corte de 4.0 e grade 8x8. Isso destaca as texturas de ranhura de forma local mesmo com iluminação instável.
+  3. **Filtro Bilateral (Bilateral Filter):** Suaviza ruídos internos e manchas de cor mantendo os contornos externos dos amendoins perfeitamente nítidos, facilitando a segmentação.
+* **Exportação Extra:** O script agora também exporta as imagens aprimoradas (`enhanced_<nome>.jpeg`) e as máscaras binárias (`mask_<nome>.jpeg`) correspondentes na pasta [OUTPUT_IMAGES/](file:///c:/Users/ddemi/Desktop/Inovaskill_2026/Amenco/OUTPUT_IMAGES) para auditoria visual.
+* **Métricas de Validação com Filtros Ativos:**
+  * `IMG_9629.jpeg`: 2 Inteiros, 0 Partidos, 0 Quebrados.
+  * `IMG_9630.jpeg`: 0 Inteiros, 0 Partidos, 0 Quebrados.
+  * `IMG_9631.jpeg`: 0 Inteiros, 0 Partidos, 0 Quebrados.
+  * `IMG_9633.jpeg`: 14 Inteiros, 1 Partido, 0 Quebrados.
+  * `IMG_9634.jpeg`: 1 Inteiro, 0 Partidos, 2 Quebrados.
+
+---
+
+## 🗓️ 04 de Julho de 2026 - Teste de Threshold Binário Invertido (Branco Absoluto para Preto)
+
+### 1. Prompt do Usuário
+> Com a imagem do @[OUTPUT_IMAGES/debug_blue.jpg] , Faça um threshold deixando o branco absoluto preto e o resto branco. Mantenha a imagem original. Crie uma pasta nova para esse teste
+
+### 2. Status e Ações
+* **Ação:** Criação de uma nova pasta [TESTE_THRESHOLD/](file:///c:/Users/ddemi/Desktop/Inovaskill_2026/Amenco/TESTE_THRESHOLD) contendo o script de teste [run_threshold_test.py](file:///c:/Users/ddemi/Desktop/Inovaskill_2026/Amenco/TESTE_THRESHOLD/run_threshold_test.py).
+* **Lógica do Teste:**
+  * Carregamento da imagem `OUTPUT_IMAGES/debug_blue.jpg` em escala de cinza.
+  * Execução da binarização com limiar em 254 (`cv2.threshold`) para isolar o branco absoluto (255) do restante da imagem.
+  * Inversão bit a bit da máscara gerada (`cv2.bitwise_not`), forçando o branco absoluto a tornar-se preto (0) e todo o restante do espaço a tornar-se branco (255).
+  * Gravação do resultado no arquivo [threshold_blue.jpg](file:///c:/Users/ddemi/Desktop/Inovaskill_2026/Amenco/TESTE_THRESHOLD/threshold_blue.jpg). A imagem original `debug_blue.jpg` permaneceu inalterada na pasta original.
