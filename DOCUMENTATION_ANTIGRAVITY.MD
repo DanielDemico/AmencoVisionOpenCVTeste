@@ -117,3 +117,26 @@ Para classificar e rastrear amendoins agrupados em uma bandeja vibratória em te
   * **Extensibilidade:** Média.
   * **Risco:** Médio (ainda falha se a segmentação inicial clássica não conseguir isolar os amendoins encostados).
   * **Manutenção:** Média.
+
+---
+
+## 🗓️ Execução de Teste da Abordagem 2 (Visão Computacional Clássica)
+
+### 1. Prompt do Usuário
+> Apenas para quesitos de Teste. Você deve implementar a abordagem dois seguindo a seguinte ideia, use as imagens da pasta IMAGES e realize a abordagem proposta.
+
+### 2. Status e Ações
+* **Contexto atual:** O usuário solicitou a implementação da "Abordagem 2" (OpenCV + extração de features clássicas) baseada nas imagens de teste localizadas no diretório `IMAGES/`.
+* **Decisão do Plano:** Foi criado um plano (`implementation_plan.md`) para desenvolver o script `abordagem2.py`. O pipeline foi composto por:
+  1. Pré-processamento com Gaussian Blur.
+  2. Segmentação com Adaptive Threshold (Otsu) e Distance Transform + Watershed para isolar os amendoins (mesmo os agrupados).
+  3. Extração de características (Momentos de Hu, Solidez, Excentricidade e LBP).
+  4. Agrupamento (Clustering) usando K-Means (`n_clusters=3`) para separar de forma não-supervisionada os inteiros, partidos e quebrados.
+* **Ações Tomadas:**
+  * O script foi desenvolvido com sucesso.
+  * Foram instaladas as dependências `scikit-image` e `scikit-learn`.
+  * O script foi executado extraindo as *features* que foram salvas em `features.csv`.
+  * As imagens segmentadas com os contornos e os agrupamentos gerados pelo K-Means foram salvas na pasta `OUTPUT_IMAGES/`.
+
+### 3. Resultados
+O pipeline funcionou gerando sucesso na extração de múltiplas instâncias de amendoins presentes nas imagens fornecidas, comprovando a viabilidade de segmentar grãos agrupados utilizando o método de separação de Watershed na visão clássica. Os resultados tabulares também foram formatados para um futuro classificador.
